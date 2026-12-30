@@ -35,6 +35,20 @@ def make_test_run(
 
 
 class TestJUnitReport:
+
+    def test_removes_invalid_xml_characters_from_test_id(self, tmp_path):
+        path = tmp_path / "results.xml"
+        report = make_report(
+            [make_test_run("test_\x01_id")]
+        )
+
+        write_junit_report(report, path)
+
+        root = ET.parse(path).getroot()
+        testcase = root.find("./testsuite/testcase")
+
+        assert testcase is not None
+        assert testcase.attrib["name"] == "test__id"
     def test_creates_xml_file_and_parent_directories(self, tmp_path):
         path = tmp_path / "reports" / "ci" / "results.xml"
 

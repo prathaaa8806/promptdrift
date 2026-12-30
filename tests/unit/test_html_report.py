@@ -1,5 +1,5 @@
 """Tests for HTML report generation."""
-
+from promptdrift.impact import ImpactRadiusReport, ScenarioImpact
 from promptdrift.models import RegressionReport, TestRun
 from promptdrift.models.result import EvaluationResult
 from promptdrift.reports.html import write_html_report
@@ -10,6 +10,50 @@ def make_report(tests):
 
 
 class TestHtmlReport:
+
+    def test_escapes_all_metadata_fields(self, tmp_path):
+        path = tmp_path / "report.html"
+        malicious = '<img src=x onerror="alert(1)">'
+
+        test = TestRun(
+            test_id="safe_id",
+            provider="mock",
+            model="m",
+            input="p",
+            output="o",
+            latency_ms=1,
+        ).model_copy(update={"status": malicious})
+
+        report = make_report([test]).model_copy(update={"provider": malicious})
+
+        scenario = ScenarioImpact.model_construct(
+            scenario_id="scenario",
+            classification=malicious,
+            current_status="PASS",
+            output_changed=False,
+            details="safe details",
+        )
+
+        impact = ImpactRadiusReport.model_construct(
+            improved=0,
+            unchanged=0,
+            changed_but_valid=0,
+            regressed=0,
+            impact_radius_percentage=0,
+            latency_pct_change=0,
+            cost_pct_change=0,
+            current_git_sha=malicious,
+            current_prompt_hash=malicious,
+            scenarios=[scenario],
+        )
+
+        write_html_report(report, path, impact)
+        content = path.read_text(encoding="utf-8")
+
+        assert malicious not in content
+        assert "&lt;img" in content
+        assert "&quot;alert(1)&quot;" in content
+
     def test_creates_file(self, tmp_path):
         path = tmp_path / "report.html"
         report = make_report(
